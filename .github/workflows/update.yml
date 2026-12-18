@@ -1,0 +1,39 @@
+name: Update AdGuard DNS Rewrites
+
+on:
+  schedule:
+    - cron: '0 */6 * * *' # Каждые 6 часов
+  workflow_dispatch: # Для ручного запуска из вкладки Actions
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch and convert hosts
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/ImMALWARE/dns.malw.link/master/hosts -o raw_hosts
+          awk '
+            /^[[:space:]]*($|#)/ { next }
+            {
+              sub(/#.*/, "")
+              ip = $1
+              for (i = 2; i <= NF; i++) {
+                if ($i != "" && $i != "localhost") {
+                  print "||" $i "^$dnsrewrite=" ip
+                }
+              }
+            }
+          ' raw_hosts | sort -u > adguard.txt
+          rm raw_hosts
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add adguard.txt
+          git diff --cached --quiet || (git commit -m "Update adguard.txt" && git push)
